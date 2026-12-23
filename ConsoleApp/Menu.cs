@@ -11,12 +11,14 @@ namespace ConsoleApp
     public class Menu
     {
         private readonly List<Employee> employees = new();
-        private readonly IBankService[] banks = { new Sberbank(), new Gazprombank() };
+        private readonly List<IBankService> banks = new();
+        private readonly List<(string Title, Func<string, decimal, IBankService, Employee> Create)> positions = new();
+        private readonly List<(string Title, Action<Employee> Execute)> actions = new();
         private readonly UserInput input;
         private readonly TextWriter output;
 
         /// <summary>
-        /// Подключает меню к потокам ввода и вывода.
+        /// Настраивает потоки ввода и вывода, должности, банки и команды карточки.
         /// </summary>
         /// <param name="reader">Источник команд.</param>
         /// <param name="writer">Поток для меню и результатов.</param>
@@ -24,6 +26,51 @@ namespace ConsoleApp
         {
             input = new UserInput(reader, writer);
             output = writer;
+
+            RegisterPosition("Инженер", (name, salary, bank) => new Engineer(name, salary, bank));
+            RegisterPosition("Менеджер", (name, salary, bank) => new Manager(name, salary, bank));
+            RegisterPosition("Учёный", (name, salary, bank) => new Scientist(name, salary, bank));
+
+            RegisterBank(new Sberbank());
+            RegisterBank(new Gazprombank());
+
+            RegisterAction("Добавить учёную степень", AddDegree);
+            RegisterAction("Добавить английский уровня Intermediate", AddEnglish);
+            RegisterAction("Сменить банк", ChangeBank);
+        }
+
+        /// <summary>
+        /// Добавляет должность в список при оформлении сотрудника.
+        /// </summary>
+        /// <param name="title">Название должности в меню.</param>
+        /// <param name="create">Создаёт сотрудника по имени, окладу и выбранному банку.</param>
+        public void RegisterPosition(string title, Func<string, decimal, IBankService, Employee> create)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(title);
+            ArgumentNullException.ThrowIfNull(create);
+            positions.Add((title, create));
+        }
+
+        /// <summary>
+        /// Делает банк доступным при добавлении сотрудника и смене банка.
+        /// </summary>
+        /// <param name="bank">Сервис для расчёта выплаты.</param>
+        public void RegisterBank(IBankService bank)
+        {
+            ArgumentNullException.ThrowIfNull(bank);
+            banks.Add(bank);
+        }
+
+        /// <summary>
+        /// Добавляет команду в карточку сотрудника.
+        /// </summary>
+        /// <param name="title">Название команды.</param>
+        /// <param name="execute">Действие над выбранным сотрудником.</param>
+        public void RegisterAction(string title, Action<Employee> execute)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(title);
+            ArgumentNullException.ThrowIfNull(execute);
+            actions.Add((title, execute));
         }
 
         /// <summary>
@@ -62,8 +109,11 @@ namespace ConsoleApp
         /// </summary>
         private void AddEmployee()
         {
-            output.WriteLine("Должность: 1 - Инженер, 2 - Менеджер, 3 - Учёный, 0 - Назад");
-            int position = input.ReadChoice(3);
+            output.Write("Должность: ");
+            for (int i = 0; i < positions.Count; i++)
+                output.Write($"{i + 1} - {positions[i].Title}, ");
+            output.WriteLine("0 - Назад");
+            int position = input.ReadChoice(positions.Count);
             if (position == 0)
                 return;
 
@@ -80,13 +130,7 @@ namespace ConsoleApp
             if (bank == null)
                 return;
 
-            Employee employee = position switch
-            {
-                1 => new Engineer(name, salary.Value, bank),
-                2 => new Manager(name, salary.Value, bank),
-                _ => new Scientist(name, salary.Value, bank)
-            };
-
+            Employee employee = positions[position - 1].Create(name, salary.Value, bank);
             employees.Add(employee);
             output.WriteLine($"Добавлен сотрудник №{employees.Count}.");
             PrintEmployee(employee);
@@ -98,11 +142,11 @@ namespace ConsoleApp
         /// <returns>Выбранный сервис или null при отмене.</returns>
         private IBankService? ChooseBank()
         {
-            for (int i = 0; i < banks.Length; i++)
+            for (int i = 0; i < banks.Count; i++)
                 output.WriteLine($"{i + 1} - {banks[i].Name}");
             output.WriteLine("0 - Отмена");
 
-            int number = input.ReadChoice(banks.Length, "Банк");
+            int number = input.ReadChoice(banks.Count, "Банк");
             return number == 0 ? null : banks[number - 1];
         }
 
@@ -161,28 +205,27 @@ namespace ConsoleApp
                 output.WriteLine();
                 output.WriteLine($"=== Сотрудник №{number} ===");
                 PrintEmployee(employee);
-                output.WriteLine("1 - Добавить учёную степень");
-                output.WriteLine("2 - Добавить английский уровня Intermediate");
-                output.WriteLine("3 - Сменить банк");
+                for (int i = 0; i < actions.Count; i++)
+                    output.WriteLine($"{i + 1} - {actions[i].Title}");
                 output.WriteLine("0 - Назад");
 
-                switch (input.ReadChoice(3))
-                {
-                    case 1:
-                        AddDegree(employee);
-                        break;
-                    case 2:
-                        AddEnglish(employee);
-                        break;
-                    case 3:
-                        IBankService? bank = ChooseBank();
-                        if (bank != null)
-                            employee.BankService = bank;
-                        break;
-                    case 0:
-                        return;
-                }
+                int choice = input.ReadChoice(actions.Count);
+                if (choice == 0)
+                    return;
+
+                actions[choice - 1].Execute(employee);
             }
+        }
+
+        /// <summary>
+        /// При отмене выбора оставляет прежний банк сотрудника.
+        /// </summary>
+        /// <param name="employee">Выбранный сотрудник.</param>
+        private void ChangeBank(Employee employee)
+        {
+            IBankService? bank = ChooseBank();
+            if (bank != null)
+                employee.BankService = bank;
         }
 
         /// <summary>

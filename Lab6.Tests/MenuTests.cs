@@ -1,4 +1,7 @@
+using BankServices;
 using ConsoleApp;
+using Decorators;
+using Employees;
 using Xunit;
 
 namespace Lab6.Tests
@@ -8,6 +11,31 @@ namespace Lab6.Tests
     /// </summary>
     public class MenuTests
     {
+        /// <summary>Дополнительная должность для проверки выбора по номеру.</summary>
+        private class Intern : Employee
+        {
+            /// <summary>Создаёт стажёра с данными, введёнными в меню.</summary>
+            /// <param name="name">Имя сотрудника.</param>
+            /// <param name="salary">Месячный оклад.</param>
+            /// <param name="bank">Банк сотрудника.</param>
+            public Intern(string name, decimal salary, IBankService bank)
+                : base(name, salary, bank, "Стажёр")
+            {
+            }
+        }
+
+        /// <summary>Тестовый банк без комиссии за перевод.</summary>
+        private class NoFeeBank : IBankService
+        {
+            /// <summary>Название в списке банков.</summary>
+            public string Name => "Банк без комиссии";
+
+            /// <summary>Перечисляет оклад полностью.</summary>
+            /// <param name="baseSalary">Оклад сотрудника.</param>
+            /// <returns>Сумма без удержаний.</returns>
+            public decimal CalculateSalary(decimal baseSalary) => baseSalary;
+        }
+
         /// <summary>
         /// Передаёт меню последовательность ответов пользователя.
         /// </summary>
@@ -20,6 +48,38 @@ namespace Lab6.Tests
             Menu menu = new Menu(reader, writer);
             menu.Run();
             return writer.ToString();
+        }
+
+        /// <summary>
+        /// Новые пункты получают следующие номера и работают в обычном сценарии меню.
+        /// </summary>
+        [Fact]
+        public void RegisteredOptionsWorkAlongsideStandardOnes()
+        {
+            string[] commands =
+            {
+                "1", "4", "Анна", "1000", "3",
+                "2", "1", "4",
+                "3", "1", "3", "3",
+                "0", "3", "0"
+            };
+            using var reader = new StringReader(string.Join("\n", commands));
+            using var writer = new StringWriter();
+            var menu = new Menu(reader, writer);
+            menu.RegisterPosition("Стажёр", (name, salary, bank) => new Intern(name, salary, bank));
+            menu.RegisterBank(new NoFeeBank());
+            menu.RegisterAction("Добавить сертификат PET", employee =>
+                employee.AddCharacteristic(new IntermediateEnglishCertificate(employee.Info, "PET")));
+
+            menu.Run();
+
+            string result = writer.ToString();
+            Assert.Contains("4 - Стажёр", result);
+            Assert.Contains("3 - Банк без комиссии", result);
+            Assert.Contains("4 - Добавить сертификат PET", result);
+            Assert.Contains("Сбербанк | К выплате: 990,00", result);
+            Assert.Contains("1. Анна — Стажёр; английский — Intermediate, сертификат: PET" +
+                Environment.NewLine + "   Оклад: 1000,00 руб. | Банк без комиссии | К выплате: 1000,00 руб.", result);
         }
 
         /// <summary>
