@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Employees;
 
 namespace ConsoleApp
@@ -9,8 +8,8 @@ namespace ConsoleApp
     /// </summary>
     internal class UserInput
     {
-        private readonly TextReader reader;
-        private readonly TextWriter writer;
+        readonly TextReader reader;
+        readonly TextWriter writer;
 
         /// <summary>
         /// Закончились ли строки во входном потоке.
@@ -33,7 +32,7 @@ namespace ConsoleApp
         /// </summary>
         /// <param name="prompt">Текст приглашения.</param>
         /// <returns>Введённая строка или null при конце ввода.</returns>
-        private string? ReadLine(string prompt)
+        string? ReadLine(string prompt)
         {
             writer.Write(prompt + ": ");
             string? line = reader.ReadLine();
@@ -48,13 +47,12 @@ namespace ConsoleApp
         /// </summary>
         /// <param name="max">Последний доступный номер.</param>
         /// <param name="prompt">Приглашение к выбору.</param>
-        /// <returns>Номер пункта или ноль при окончании ввода.</returns>
+        /// <returns>Номер пункта или ноль при отмене и конце ввода.</returns>
         public int ReadChoice(int max, string prompt = "Ваш выбор")
         {
-            while (ReadLine(prompt) is string text)
+            while (ReadText(prompt) is string text)
             {
-                if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
-                    && number <= max)
+                if (int.TryParse(text, out int number) && number >= 0 && number <= max)
                     return number;
 
                 writer.WriteLine($"Введите номер от 0 до {max}.");
@@ -92,18 +90,27 @@ namespace ConsoleApp
         /// Читает оклад в рублях с точкой или запятой перед копейками.
         /// </summary>
         /// <returns>Оклад или null, если ввод прерван.</returns>
-        public decimal? ReadSalary()
+        public double? ReadSalary()
         {
             while (ReadText("Оклад в рублях") is string text)
             {
-                if (Regex.IsMatch(text, @"^[0-9]+([.,][0-9]{1,2})?$")
-                    && decimal.TryParse(text.Replace(',', '.'), NumberStyles.AllowDecimalPoint,
-                        CultureInfo.InvariantCulture, out decimal salary)
-                    && Employee.IsValidSalary(salary))
+                text = text.Replace(',', '.');
+                string[] parts = text.Split('.');
+                if (parts.Length > 2 || parts[0] == "" ||
+                    (parts.Length == 2 && (parts[1] == "" || parts[1].Length > 2)))
+                {
+                    writer.WriteLine("Пример оклада: 45000 или 45000,50.");
+                    continue;
+                }
+
+                if (double.TryParse(text, NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out double salary) && Employee.IsValidSalary(salary))
                     return salary;
 
-                writer.WriteLine("Введите неотрицательную сумму, например 45000,50 или 45000.50.");
-                writer.WriteLine("До 23 цифр в целой части и до двух знаков после разделителя.");
+                if (salary > Employee.MaxSalary)
+                    writer.WriteLine("Введите не больше 13 цифр до запятой.");
+                else
+                    writer.WriteLine("Введите неотрицательную сумму, например 45000,50.");
             }
 
             return null;

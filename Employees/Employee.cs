@@ -1,97 +1,69 @@
 using BankServices;
-using Decorators;
 
 namespace Employees
 {
     /// <summary>
-    /// Сотрудник предприятия с окладом и выбранным банком.
+    /// Сотрудник предприятия.
     /// </summary>
     public abstract class Employee
     {
-        private IBankService bankService;
+        IBankService bankService;
 
-        /// <summary>
-        /// Имя сотрудника.
-        /// </summary>
+        /// <summary>Максимальный оклад с учётом двух знаков для копеек в пределах 15 значащих цифр double.</summary>
+        public const double MaxSalary = 9_999_999_999_999.99;
+
+        /// <summary>ФИО сотрудника.</summary>
         public string Name { get; }
 
-        /// <summary>
-        /// Месячный оклад до удержания комиссии.
-        /// </summary>
-        public decimal BaseSalary { get; }
+        /// <summary>Оклад за месяц.</summary>
+        public double BaseSalary { get; }
 
-        /// <summary>
-        /// Сервис, через который перечисляется зарплата.
-        /// </summary>
-        public IBankService BankService
+        /// <summary>Банк для перечисления зарплаты.</summary>
+        public virtual IBankService BankService
         {
             get => bankService;
             set => bankService = value ?? throw new ArgumentNullException(nameof(value));
         }
 
         /// <summary>
-        /// Текущее описание сотрудника со всеми характеристиками.
+        /// Задает данные сотрудника.
         /// </summary>
-        public IEmployeeInfo Info { get; private set; }
-
-        /// <summary>
-        /// Создаёт сотрудника без дополнительных характеристик.
-        /// </summary>
-        /// <param name="name">Имя сотрудника.</param>
-        /// <param name="baseSalary">Месячный оклад.</param>
-        /// <param name="bankService">Банк для перевода зарплаты.</param>
-        /// <param name="position">Название должности.</param>
-        protected Employee(string name, decimal baseSalary, IBankService bankService, string position)
+        /// <param name="name">ФИО</param>
+        /// <param name="baseSalary">Оклад</param>
+        /// <param name="bankService">Банк</param>
+        protected Employee(string name, double baseSalary, IBankService bankService)
         {
-            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("Заполните ФИО", nameof(name));
             if (!IsValidSalary(baseSalary))
                 throw new ArgumentOutOfRangeException(nameof(baseSalary));
 
             Name = name.Trim();
             BaseSalary = baseSalary;
             this.bankService = bankService ?? throw new ArgumentNullException(nameof(bankService));
-            Info = new PositionInfo(position);
         }
 
         /// <summary>
-        /// Проверяет сумму и точность оклада.
+        /// Проверяет, что оклад неотрицательный, укладывается в лимит и указан с точностью до копейки.
         /// </summary>
-        /// <param name="salary">Введённый оклад.</param>
-        /// <returns>Можно ли рассчитать выплату без потери точности.</returns>
-        public static bool IsValidSalary(decimal salary)
+        /// <param name="salary">Оклад в рублях</param>
+        /// <returns>true, если сумма в допустимых пределах и без долей копейки.</returns>
+        public static bool IsValidSalary(double salary)
         {
-            // Из 28 значащих цифр decimal оставляем две на копейки и три на ставку банка.
-            return salary >= 0 && salary < 1e23m && Math.Round(salary, 2) == salary;
+            return salary >= 0 && salary <= MaxSalary && Math.Round(salary, 2) == salary;
         }
 
         /// <summary>
-        /// Добавляет характеристику к текущему описанию этого сотрудника.
+        /// Возвращает информацию о сотруднике.
         /// </summary>
-        /// <param name="decorator">Декоратор поверх текущего описания.</param>
-        public void AddCharacteristic(EmployeeDecorator decorator)
-        {
-            ArgumentNullException.ThrowIfNull(decorator);
-            if (!ReferenceEquals(decorator.Inner, Info))
-                throw new ArgumentException("Характеристика создана для другого или устаревшего описания.",
-                    nameof(decorator));
-
-            Info = decorator;
-        }
+        /// <returns>Должность и дополнительные характеристики.</returns>
+        public abstract string GetInfo();
 
         /// <summary>
-        /// Запрашивает полное описание сотрудника.
+        /// Считает зарплату с учетом комиссии банка.
         /// </summary>
-        /// <returns>Должность и характеристики в порядке добавления.</returns>
-        public string GetInfo()
-        {
-            return Info.GetInfo();
-        }
-
-        /// <summary>
-        /// Рассчитывает зарплату через выбранный банк.
-        /// </summary>
-        /// <returns>Сумма к перечислению.</returns>
-        public decimal CalculateSalary()
+        /// <returns>Сумма к выплате.</returns>
+        public double CalculateSalary()
         {
             return BankService.CalculateSalary(BaseSalary);
         }

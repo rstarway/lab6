@@ -15,6 +15,6 @@ namespace BankServices
         /// </summary>
         /// <param name="baseSalary">Месячный оклад.</param>
         /// <returns>Сумма к выплате в рублях с копейками.</returns>
-        decimal CalculateSalary(decimal baseSalary);
+        double CalculateSalary(double baseSalary);
     }
 }

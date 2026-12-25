@@ -18,6 +18,8 @@
     <ProjectReference Include="..\Employees\Employees.csproj" />
     <ProjectReference Include="..\BankServices\BankServices.csproj" />
     <ProjectReference Include="..\Decorators\Decorators.csproj" />
+    <ProjectReference Include="..\Commands\Commands.csproj" />
+    <ProjectReference Include="..\BusinessLogic\BusinessLogic.csproj" />
     <ProjectReference Include="..\ConsoleApp\ConsoleApp.csproj" />
   </ItemGroup>
 

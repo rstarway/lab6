@@ -1,9 +1,11 @@
+using Employees;
+
 namespace Decorators
 {
     /// <summary>
     /// Учёная степень и сведения о защите диссертации.
     /// </summary>
-    public sealed class AcademicDegree : EmployeeDecorator
+    public class AcademicDegree : EmployeeDecorator
     {
         /// <summary>
         /// Область наук.
@@ -21,14 +23,14 @@ namespace Decorators
         public int? Year { get; }
 
         /// <summary>
-        /// Добавляет учёную степень к описанию сотрудника.
+        /// Добавляет сотруднику ученую степень.
         /// </summary>
-        /// <param name="inner">Прежнее описание.</param>
+        /// <param name="employee">Сотрудник</param>
         /// <param name="scienceArea">Область наук.</param>
         /// <param name="dissertationTitle">Тема диссертации.</param>
         /// <param name="year">Год защиты.</param>
-        public AcademicDegree(IEmployeeInfo inner, string? scienceArea = null,
-            string? dissertationTitle = null, int? year = null) : base(inner)
+        public AcademicDegree(Employee employee, string? scienceArea = null,
+            string? dissertationTitle = null, int? year = null) : base(employee)
         {
             if (year < 1 || year > DateTime.Today.Year)
                 throw new ArgumentOutOfRangeException(nameof(year));
@@ -39,12 +41,12 @@ namespace Decorators
         }
 
         /// <summary>
-        /// Дописывает только указанные сведения о степени.
+        /// Добавляет к должности сведения о защите диссертации.
         /// </summary>
         /// <returns>Описание сотрудника с учёной степенью.</returns>
         public override string GetInfo()
         {
-            string result = Inner.GetInfo() + "; учёная степень";
+            string result = Employee.GetInfo() + "; учёная степень";
             if (!string.IsNullOrEmpty(ScienceArea))
                 result += ", область наук: " + ScienceArea;
             if (!string.IsNullOrEmpty(DissertationTitle))

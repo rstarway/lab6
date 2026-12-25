@@ -8,7 +8,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BankServices\BankServices.csproj" />
-    <ProjectReference Include="..\Decorators\Decorators.csproj" />
   </ItemGroup>
 
 </Project>

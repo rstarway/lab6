@@ -1,5 +1,6 @@
 using System.Globalization;
 using BankServices;
+using Commands;
 using Decorators;
 using Employees;
 
@@ -10,67 +11,59 @@ namespace ConsoleApp
     /// </summary>
     public class Menu
     {
-        private readonly List<Employee> employees = new();
-        private readonly List<IBankService> banks = new();
-        private readonly List<(string Title, Func<string, decimal, IBankService, Employee> Create)> positions = new();
-        private readonly List<(string Title, Action<Employee> Execute)> actions = new();
-        private readonly UserInput input;
-        private readonly TextWriter output;
+        readonly List<EmployeeCard> cards = new();
+        readonly List<IBankService> banks = new();
+        readonly List<(string Title, Action<EmployeeCard> Execute)> actions = new();
+        readonly EmployeeFactory factory = new();
+        readonly ReportView reports;
+        readonly UserInput input;
+        readonly TextWriter output;
 
         /// <summary>
-        /// Настраивает потоки ввода и вывода, должности, банки и команды карточки.
+        /// Настраивает ввод и вывод, банки и действия в карточке сотрудника.
         /// </summary>
-        /// <param name="reader">Источник команд.</param>
-        /// <param name="writer">Поток для меню и результатов.</param>
+        /// <param name="reader">Ввод</param>
+        /// <param name="writer">Вывод</param>
         public Menu(TextReader reader, TextWriter writer)
         {
             input = new UserInput(reader, writer);
             output = writer;
-
-            RegisterPosition("Инженер", (name, salary, bank) => new Engineer(name, salary, bank));
-            RegisterPosition("Менеджер", (name, salary, bank) => new Manager(name, salary, bank));
-            RegisterPosition("Учёный", (name, salary, bank) => new Scientist(name, salary, bank));
-
+            reports = new ReportView(writer);
             RegisterBank(new Sberbank());
             RegisterBank(new Gazprombank());
 
             RegisterAction("Добавить учёную степень", AddDegree);
             RegisterAction("Добавить английский уровня Intermediate", AddEnglish);
             RegisterAction("Сменить банк", ChangeBank);
+            RegisterAction("Отменить последнее изменение", Undo);
+            RegisterAction("Сравнить банки для сотрудника", card => reports.CompareEmployee(card.Employee, banks));
         }
 
-        /// <summary>
-        /// Добавляет должность в список при оформлении сотрудника.
-        /// </summary>
+        /// <summary>Добавляет должность в список при оформлении сотрудника.</summary>
         /// <param name="title">Название должности в меню.</param>
-        /// <param name="create">Создаёт сотрудника по имени, окладу и выбранному банку.</param>
-        public void RegisterPosition(string title, Func<string, decimal, IBankService, Employee> create)
+        /// <param name="create">Способ создания сотрудника с выбранной должностью.</param>
+        public void RegisterPosition(string title, Func<string, double, IBankService, Employee> create)
         {
-            ArgumentException.ThrowIfNullOrWhiteSpace(title);
-            ArgumentNullException.ThrowIfNull(create);
-            positions.Add((title, create));
+            factory.RegisterPosition(title, create);
         }
 
-        /// <summary>
-        /// Делает банк доступным при добавлении сотрудника и смене банка.
-        /// </summary>
-        /// <param name="bank">Сервис для расчёта выплаты.</param>
-        public void RegisterBank(IBankService bank)
-        {
-            ArgumentNullException.ThrowIfNull(bank);
-            banks.Add(bank);
-        }
-
-        /// <summary>
-        /// Добавляет команду в карточку сотрудника.
-        /// </summary>
-        /// <param name="title">Название команды.</param>
-        /// <param name="execute">Действие над выбранным сотрудником.</param>
-        public void RegisterAction(string title, Action<Employee> execute)
+        /// <summary>Добавляет в карточку действие со следующим свободным номером.</summary>
+        /// <param name="title">Название пункта меню.</param>
+        /// <param name="execute">Действие над выбранной карточкой.</param>
+        public void RegisterAction(string title, Action<EmployeeCard> execute)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(title);
             ArgumentNullException.ThrowIfNull(execute);
             actions.Add((title, execute));
+        }
+
+        /// <summary>Добавляет банк в список для выбора.</summary>
+        /// <param name="bank">Банк</param>
+        public void RegisterBank(IBankService bank)
+        {
+            if (bank == null)
+                throw new ArgumentNullException(nameof(bank));
+            banks.Add(bank);
         }
 
         /// <summary>
@@ -85,9 +78,11 @@ namespace ConsoleApp
                 output.WriteLine("1 - Добавить сотрудника");
                 output.WriteLine("2 - Выбрать сотрудника");
                 output.WriteLine("3 - Показать всех с выплатами");
+                output.WriteLine("4 - Зарплатная ведомость");
+                output.WriteLine("5 - Сравнить банки для предприятия");
                 output.WriteLine("0 - Выход");
 
-                switch (input.ReadChoice(3))
+                switch (input.ReadChoice(5))
                 {
                     case 1:
                         AddEmployee();
@@ -98,22 +93,48 @@ namespace ConsoleApp
                     case 3:
                         ShowEmployees();
                         break;
+                    case 4:
+                        ShowReport(false);
+                        break;
+                    case 5:
+                        ShowReport(true);
+                        break;
                     case 0:
                         return;
                 }
             }
         }
 
+        /// <summary>Собирает сотрудников из карточек для отчета.</summary>
+        /// <param name="compareBanks">Нужно ли сравнить банки</param>
+        void ShowReport(bool compareBanks)
+        {
+            if (cards.Count == 0)
+            {
+                output.WriteLine("Список пуст. Добавьте сотрудника в главном меню.");
+                return;
+            }
+
+            List<Employee> employees = new List<Employee>();
+            foreach (EmployeeCard card in cards)
+                employees.Add(card.Employee);
+
+            if (compareBanks)
+                reports.CompareCompany(employees, banks);
+            else
+                reports.ShowReport(employees);
+        }
+
         /// <summary>
         /// Запрашивает данные и добавляет сотрудника после выбора банка.
         /// </summary>
-        private void AddEmployee()
+        void AddEmployee()
         {
-            output.Write("Должность: ");
-            for (int i = 0; i < positions.Count; i++)
-                output.Write($"{i + 1} - {positions[i].Title}, ");
+            output.WriteLine("Должность:");
+            for (int i = 1; i <= factory.PositionCount; i++)
+                output.WriteLine($"{i} - {factory.GetPositionName(i)}");
             output.WriteLine("0 - Назад");
-            int position = input.ReadChoice(positions.Count);
+            int position = input.ReadChoice(factory.PositionCount);
             if (position == 0)
                 return;
 
@@ -122,7 +143,7 @@ namespace ConsoleApp
             if (name == null)
                 return;
 
-            decimal? salary = input.ReadSalary();
+            double? salary = input.ReadSalary();
             if (salary == null)
                 return;
 
@@ -130,9 +151,9 @@ namespace ConsoleApp
             if (bank == null)
                 return;
 
-            Employee employee = positions[position - 1].Create(name, salary.Value, bank);
-            employees.Add(employee);
-            output.WriteLine($"Добавлен сотрудник №{employees.Count}.");
+            Employee employee = factory.Create(position, name, salary.Value, bank);
+            cards.Add(new EmployeeCard(employee));
+            output.WriteLine($"Добавлен сотрудник №{cards.Count}.");
             PrintEmployee(employee);
         }
 
@@ -140,7 +161,7 @@ namespace ConsoleApp
         /// Показывает доступные банки для перевода зарплаты.
         /// </summary>
         /// <returns>Выбранный сервис или null при отмене.</returns>
-        private IBankService? ChooseBank()
+        IBankService? ChooseBank()
         {
             for (int i = 0; i < banks.Count; i++)
                 output.WriteLine($"{i + 1} - {banks[i].Name}");
@@ -154,21 +175,21 @@ namespace ConsoleApp
         /// Выводит пронумерованный список сотрудников.
         /// </summary>
         /// <param name="showPayments">Включать ли в список оклады и выплаты.</param>
-        private void ShowEmployees(bool showPayments = true)
+        void ShowEmployees(bool showPayments = true)
         {
-            if (employees.Count == 0)
+            if (cards.Count == 0)
             {
                 output.WriteLine("Список пуст. Добавьте сотрудника в главном меню.");
                 return;
             }
 
-            for (int i = 0; i < employees.Count; i++)
+            for (int i = 0; i < cards.Count; i++)
             {
                 output.Write($"{i + 1}. ");
                 if (showPayments)
-                    PrintEmployee(employees[i]);
+                    PrintEmployee(cards[i].Employee);
                 else
-                    output.WriteLine($"{employees[i].Name} — {employees[i].GetInfo()}");
+                    output.WriteLine($"{cards[i].Employee.Name} — {cards[i].Employee.GetInfo()}");
             }
         }
 
@@ -176,7 +197,7 @@ namespace ConsoleApp
         /// Показывает описание и расчёт зарплаты одного сотрудника.
         /// </summary>
         /// <param name="employee">Сотрудник для вывода.</param>
-        private void PrintEmployee(Employee employee)
+        void PrintEmployee(Employee employee)
         {
             CultureInfo culture = CultureInfo.GetCultureInfo("ru-RU");
             string salary = employee.BaseSalary.ToString("F2", culture);
@@ -189,22 +210,24 @@ namespace ConsoleApp
         /// <summary>
         /// Открывает карточку сотрудника по его номеру в списке.
         /// </summary>
-        private void SelectEmployee()
+        void SelectEmployee()
         {
             ShowEmployees(showPayments: false);
-            if (employees.Count == 0)
+            if (cards.Count == 0)
                 return;
 
-            int number = input.ReadChoice(employees.Count, "Номер сотрудника (0 - назад)");
+            int number = input.ReadChoice(cards.Count, "Номер сотрудника (0 - назад)");
             if (number == 0)
                 return;
 
-            Employee employee = employees[number - 1];
+            EmployeeCard card = cards[number - 1];
             while (!input.EndOfInput)
             {
                 output.WriteLine();
                 output.WriteLine($"=== Сотрудник №{number} ===");
-                PrintEmployee(employee);
+                PrintEmployee(card.Employee);
+                string last = card.LastChange();
+                output.WriteLine(last == "" ? "История пуста." : "Последнее изменение: " + last);
                 for (int i = 0; i < actions.Count; i++)
                     output.WriteLine($"{i + 1} - {actions[i].Title}");
                 output.WriteLine("0 - Назад");
@@ -213,26 +236,31 @@ namespace ConsoleApp
                 if (choice == 0)
                     return;
 
-                actions[choice - 1].Execute(employee);
+                actions[choice - 1].Execute(card);
             }
         }
 
-        /// <summary>
-        /// При отмене выбора оставляет прежний банк сотрудника.
-        /// </summary>
-        /// <param name="employee">Выбранный сотрудник.</param>
-        private void ChangeBank(Employee employee)
+        /// <summary>Предлагает сменить банк и сообщает о повторном выборе.</summary>
+        /// <param name="card">Карточка выбранного сотрудника.</param>
+        void ChangeBank(EmployeeCard card)
         {
             IBankService? bank = ChooseBank();
-            if (bank != null)
-                employee.BankService = bank;
+            if (bank != null && !card.ChangeBank(bank))
+                output.WriteLine("Этот банк уже выбран.");
+        }
+
+        /// <summary>Отменяет последнее изменение и сообщает результат.</summary>
+        /// <param name="card">Карточка выбранного сотрудника.</param>
+        void Undo(EmployeeCard card)
+        {
+            output.WriteLine(card.Undo() ? "Изменение отменено." : "Нет изменений для отмены.");
         }
 
         /// <summary>
         /// Запрашивает сведения о защите и добавляет учёную степень.
         /// </summary>
-        /// <param name="employee">Выбранный сотрудник.</param>
-        private void AddDegree(Employee employee)
+        /// <param name="card">Карточка сотрудника</param>
+        void AddDegree(EmployeeCard card)
         {
             output.WriteLine("Enter - пропустить поле, /отмена - отменить добавление.");
             string? area = input.ReadText("Область наук");
@@ -243,21 +271,21 @@ namespace ConsoleApp
             if (title == null || !input.TryReadYear(out int? year))
                 return;
 
-            employee.AddCharacteristic(new AcademicDegree(employee.Info, area, title, year));
+            card.AddCharacteristic(new AcademicDegree(card.Employee, area, title, year));
         }
 
         /// <summary>
         /// Запрашивает сведения о сертификате и добавляет уровень языка.
         /// </summary>
-        /// <param name="employee">Выбранный сотрудник.</param>
-        private void AddEnglish(Employee employee)
+        /// <param name="card">Карточка сотрудника</param>
+        void AddEnglish(EmployeeCard card)
         {
             output.WriteLine("Enter - пропустить поле, /отмена - отменить добавление.");
             string? name = input.ReadText("Название сертификата");
             if (name == null || !input.TryReadDate(out DateOnly? date))
                 return;
 
-            employee.AddCharacteristic(new IntermediateEnglishCertificate(employee.Info, name, date));
+            card.AddCharacteristic(new IntermediateEnglishCertificate(card.Employee, name, date));
         }
     }
 }

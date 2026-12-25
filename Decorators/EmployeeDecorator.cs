@@ -1,28 +1,32 @@
+using BankServices;
+using Employees;
+
 namespace Decorators
 {
     /// <summary>
-    /// Общая часть декораторов описания сотрудника.
+    /// Базовый класс для дополнительных характеристик сотрудника.
     /// </summary>
-    public abstract class EmployeeDecorator : IEmployeeInfo
+    public abstract class EmployeeDecorator : Employee
     {
-        /// <summary>
-        /// Описание до добавления характеристики.
-        /// </summary>
-        public IEmployeeInfo Inner { get; }
+        /// <summary>Сотрудник до добавления характеристики.</summary>
+        public Employee Employee { get; }
 
-        /// <summary>
-        /// Сохраняет ссылку на предыдущее описание.
-        /// </summary>
-        /// <param name="inner">Дополняемое описание.</param>
-        protected EmployeeDecorator(IEmployeeInfo inner)
+        /// <inheritdoc/>
+        public override IBankService BankService
         {
-            Inner = inner ?? throw new ArgumentNullException(nameof(inner));
+            get => Employee.BankService;
+            set => Employee.BankService = value;
         }
 
         /// <summary>
-        /// Дополняет сведения о сотруднике.
+        /// Сохраняет сотрудника, которому добавляем характеристику.
         /// </summary>
-        /// <returns>Прежнее описание с новой характеристикой.</returns>
-        public abstract string GetInfo();
+        /// <param name="employee">Сотрудник</param>
+        protected EmployeeDecorator(Employee employee)
+            : base(employee?.Name ?? throw new ArgumentNullException(nameof(employee)),
+                employee.BaseSalary, employee.BankService)
+        {
+            Employee = employee;
+        }
     }
 }

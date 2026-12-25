@@ -1,3 +1,4 @@
+using Employees;
 using System.Globalization;
 
 namespace Decorators
@@ -5,12 +6,12 @@ namespace Decorators
     /// <summary>
     /// Английский уровня Intermediate с необязательным сертификатом.
     /// </summary>
-    public sealed class IntermediateEnglishCertificate : EmployeeDecorator
+    public class IntermediateEnglishCertificate : EmployeeDecorator
     {
         /// <summary>
         /// Название сертификата.
         /// </summary>
-        public string? CertificateName { get; }
+        public string? ExaminationTitle { get; }
 
         /// <summary>
         /// Дата выдачи сертификата.
@@ -23,28 +24,28 @@ namespace Decorators
         /// <summary>
         /// Добавляет уровень английского и сведения о сертификате.
         /// </summary>
-        /// <param name="inner">Прежнее описание.</param>
-        /// <param name="certificateName">Название сертификата.</param>
+        /// <param name="employee">Сотрудник</param>
+        /// <param name="examinationTitle">Название сертификата.</param>
         /// <param name="certificateDate">Дата выдачи.</param>
-        public IntermediateEnglishCertificate(IEmployeeInfo inner, string? certificateName = null,
-            DateOnly? certificateDate = null) : base(inner)
+        public IntermediateEnglishCertificate(Employee employee, string? examinationTitle = null,
+            DateOnly? certificateDate = null) : base(employee)
         {
             if (certificateDate > DateOnly.FromDateTime(DateTime.Today))
                 throw new ArgumentOutOfRangeException(nameof(certificateDate));
 
-            CertificateName = certificateName?.Trim();
+            ExaminationTitle = examinationTitle?.Trim();
             CertificateDate = certificateDate;
         }
 
         /// <summary>
-        /// Дописывает уровень языка и известные данные сертификата.
+        /// Добавляет сведения об английском языке и сертификате.
         /// </summary>
         /// <returns>Описание сотрудника с уровнем английского.</returns>
         public override string GetInfo()
         {
-            string result = Inner.GetInfo() + "; английский — Intermediate";
-            if (!string.IsNullOrEmpty(CertificateName))
-                result += ", сертификат: " + CertificateName;
+            string result = Employee.GetInfo() + "; английский — Intermediate";
+            if (!string.IsNullOrEmpty(ExaminationTitle))
+                result += ", сертификат: " + ExaminationTitle;
             if (CertificateDate.HasValue)
                 result += ", дата выдачи: " + CertificateDate.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
             return result;

@@ -1,4 +1,5 @@
 using BankServices;
+using Commands;
 using Decorators;
 using Employees;
 using Xunit;
@@ -10,6 +11,24 @@ namespace Lab6.Tests
     /// </summary>
     public class EmployeeTests
     {
+        /// <summary>Каждый номер в списке фабрики соответствует должности созданного сотрудника.</summary>
+        [Fact]
+        public void FactoryCreatesListedPositions()
+        {
+            var factory = new EmployeeFactory();
+            var bank = new Sberbank();
+            for (int i = 1; i <= factory.PositionCount; i++)
+            {
+                Employee employee = factory.Create(i, "Анна", 1000, bank);
+                Assert.Equal(factory.GetPositionName(i), employee.GetInfo());
+                Assert.Same(bank, employee.BankService);
+            }
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => factory.Create(0, "Анна", 1000, bank));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                factory.Create(factory.PositionCount + 1, "Анна", 1000, bank));
+        }
+
         /// <summary>
         /// До добавления характеристик выводится только должность.
         /// </summary>
@@ -18,32 +37,32 @@ namespace Lab6.Tests
         {
             IBankService bank = new Sberbank();
 
-            Assert.Equal("Инженер", new Engineer("Вера", 45000m, bank).GetInfo());
-            Assert.Equal("Менеджер", new Manager("Юрий", 38000m, bank).GetInfo());
-            Assert.Equal("Учёный", new Scientist("Иван", 61000m, bank).GetInfo());
+            Assert.Equal("Инженер", new Engineer("Вера", 45000, bank).GetInfo());
+            Assert.Equal("Менеджер", new Manager("Юрий", 38000, bank).GetInfo());
+            Assert.Equal("Учёный", new Scientist("Иван", 61000, bank).GetInfo());
         }
 
         /// <summary>
-        /// После добавления степени и языка исходный инженер хранит все сведения.
+        /// Степень и английский дополняют должность, оклад остается прежним.
         /// </summary>
         [Fact]
         public void AddingDegreeThenEnglishPreservesOriginalEngineer()
         {
-            Engineer engineer = new Engineer("Анна", 50000m, new Sberbank());
-            Employee employee = engineer;
-            employee.AddCharacteristic(new AcademicDegree(employee.Info, "Физика", "Волны", 2021));
-            var english = new IntermediateEnglishCertificate(employee.Info, "PET",
+            Engineer engineer = new Engineer("Анна", 50000, new Sberbank());
+            var degree = new AcademicDegree(engineer, "Физика", "Волны", 2021);
+            var english = new IntermediateEnglishCertificate(degree, "PET",
                 new DateOnly(2024, 2, 29));
-            employee.AddCharacteristic(english);
+            Employee employee = english;
+            Assert.Equal("PET", english.ExaminationTitle);
             Assert.Equal(2024, english.YearOfCertificate);
 
-            Assert.Same(engineer, employee);
-            Assert.IsType<Engineer>(employee);
+            Assert.Same(engineer, degree.Employee);
+            Assert.Same(degree, english.Employee);
             Assert.Equal("Инженер; учёная степень, область наук: Физика, тема: «Волны», год защиты: 2021" +
-                "; английский — Intermediate, сертификат: PET, дата выдачи: 29.02.2024", engineer.GetInfo());
-            Assert.Equal("Анна", engineer.Name);
-            Assert.Equal(50000m, engineer.BaseSalary);
-            Assert.Equal(49500m, engineer.CalculateSalary());
+                "; английский — Intermediate, сертификат: PET, дата выдачи: 29.02.2024", employee.GetInfo());
+            Assert.Equal("Анна", employee.Name);
+            Assert.Equal(50000, employee.BaseSalary);
+            Assert.Equal(49500, employee.CalculateSalary());
         }
 
         /// <summary>
@@ -52,11 +71,11 @@ namespace Lab6.Tests
         [Fact]
         public void RepeatedCharacteristicsStayInOrder()
         {
-            Employee employee = new Scientist("Олег", 70000m, new Gazprombank());
-            employee.AddCharacteristic(new IntermediateEnglishCertificate(employee.Info, "PET"));
-            employee.AddCharacteristic(new AcademicDegree(employee.Info, "Биология"));
-            employee.AddCharacteristic(new IntermediateEnglishCertificate(employee.Info, "IELTS"));
-            employee.AddCharacteristic(new AcademicDegree(employee.Info, "Химия"));
+            Employee employee = new Scientist("Олег", 70000, new Gazprombank());
+            employee = new IntermediateEnglishCertificate(employee, "PET");
+            employee = new AcademicDegree(employee, "Биология");
+            employee = new IntermediateEnglishCertificate(employee, "IELTS");
+            employee = new AcademicDegree(employee, "Химия");
 
             Assert.Equal("Учёный; английский — Intermediate, сертификат: PET" +
                 "; учёная степень, область наук: Биология" +
@@ -70,7 +89,7 @@ namespace Lab6.Tests
         [Fact]
         public void MissingFieldsLeaveNoEmptyLabels()
         {
-            IEmployeeInfo info = new PositionInfo("Менеджер");
+            Employee info = new Manager("Иван", 20000, new Sberbank());
             Assert.Equal("Менеджер; учёная степень", new AcademicDegree(info, "  ", "").GetInfo());
             Assert.Equal("Менеджер; английский — Intermediate",
                 new IntermediateEnglishCertificate(info).GetInfo());
@@ -88,14 +107,15 @@ namespace Lab6.Tests
         [Fact]
         public void CannotAddAnotherEmployeesDecorator()
         {
-            Employee first = new Manager("Виктор", 40000m, new Sberbank());
-            Employee second = new Manager("Виктор", 40000m, new Sberbank());
-            AcademicDegree degree = new AcademicDegree(first.Info, "Экономика");
+            var first = new EmployeeCard(new Manager("Виктор", 40000, new Sberbank()));
+            var second = new EmployeeCard(new Manager("Виктор", 40000, new Sberbank()));
+            AcademicDegree degree = new AcademicDegree(first.Employee, "Экономика");
 
-            Assert.Throws<ArgumentException>(() => second.AddCharacteristic(degree));
-            Assert.Equal("Менеджер", second.GetInfo());
+            Assert.False(second.AddCharacteristic(degree));
+            Assert.False(second.Undo());
+            Assert.Equal("Менеджер", second.Employee.GetInfo());
             first.AddCharacteristic(degree);
-            Assert.Contains("Экономика", first.GetInfo());
+            Assert.Contains("Экономика", first.Employee.GetInfo());
         }
 
         /// <summary>
@@ -104,14 +124,33 @@ namespace Lab6.Tests
         [Fact]
         public void CannotReplaceCurrentDescriptionWithOldBranch()
         {
-            Employee employee = new Engineer("Илья", 52000m, new Gazprombank());
-            AcademicDegree outdated = new AcademicDegree(employee.Info);
-            employee.AddCharacteristic(new IntermediateEnglishCertificate(employee.Info, "PET"));
-            IEmployeeInfo current = employee.Info;
+            Employee employee = new Engineer("Илья", 52000, new Gazprombank());
+            var card = new EmployeeCard(employee);
+            var degree = new AcademicDegree(employee);
+            var english = new IntermediateEnglishCertificate(employee, "PET");
+            Assert.True(card.AddCharacteristic(english));
+            Assert.False(card.AddCharacteristic(degree));
+            Assert.Same(english, card.Employee);
+            Assert.True(card.Undo());
+            Assert.Same(employee, card.Employee);
+        }
 
-            Assert.Throws<ArgumentException>(() => employee.AddCharacteristic(outdated));
-            Assert.Same(current, employee.Info);
-            Assert.Contains("PET", employee.GetInfo());
+        /// <summary>
+        /// Банк меняется и через декоратор, и через самого сотрудника.
+        /// </summary>
+        [Fact]
+        public void DecoratorsUseTheSameBankAsEmployee()
+        {
+            var engineer = new Engineer("Иван", 60000, new Sberbank());
+            var degree = new AcademicDegree(engineer);
+            Employee employee = new IntermediateEnglishCertificate(degree);
+            employee.BankService = new Gazprombank();
+
+            Assert.Same(engineer.BankService, employee.BankService);
+            Assert.Equal(59100, engineer.CalculateSalary());
+            engineer.BankService = new Sberbank();
+            Assert.Equal(59400, employee.CalculateSalary());
+            Assert.Same(degree.BankService, employee.BankService);
         }
 
         /// <summary>
@@ -120,8 +159,8 @@ namespace Lab6.Tests
         [Fact]
         public void InvalidEmployeeDataIsRejected()
         {
-            Assert.Throws<ArgumentException>(() => new Scientist("  ", 0m, new Gazprombank()));
-            IEmployeeInfo info = new PositionInfo("Учёный");
+            Assert.Throws<ArgumentException>(() => new Scientist("  ", 0, new Gazprombank()));
+            Employee info = new Scientist("Иван", 20000, new Sberbank());
             Assert.Throws<ArgumentOutOfRangeException>(() => new AcademicDegree(info, year: 0));
             Assert.Throws<ArgumentOutOfRangeException>(() =>
                 new AcademicDegree(info, year: DateTime.Today.Year + 1));
